@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New York Spill Incidents</title>
+<meta name="description" content="Exploratory dashboard of petroleum and hazardous material spills reported to the New York State DEC.">
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --series-1: #2a78d6;
+  --accent-wash: #cde2fb;
+  --warn: #fab219;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5;
+    --accent-wash: #184f95;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --text-primary: #f0efec;
+  --text-secondary: #c3c2b7;
+  --text-muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255,255,255,0.10);
+  --series-1: #3987e5;
+  --accent-wash: #184f95;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text-primary);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+header h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; font-weight: 650; }
+header p { margin: 0; color: var(--text-secondary); max-width: 760px; }
+a { color: var(--series-1); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0 20px; }
+.filters span { color: var(--text-secondary); font-size: 13px; margin-right: 4px; }
+.filters button {
+  font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  background: var(--surface); color: var(--text-primary); border: 1px solid var(--border);
+}
+.filters button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface); border-color: var(--text-primary); }
+.filters button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.kpis { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
+.tile, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.tile { padding: 16px 18px; }
+.tile .label { color: var(--text-secondary); font-size: 13px; }
+.tile .value { font-size: 30px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
+.tile.hero .value { font-size: 48px; }
+.tile .note { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.card { padding: 18px 18px 10px; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { font-size: 16px; margin: 0; font-weight: 600; }
+.card .sub { color: var(--text-secondary); font-size: 13px; margin: 2px 0 8px; }
+.plot { width: 100%; }
+details { margin: 4px 0 8px; font-size: 13px; }
+summary { cursor: pointer; color: var(--text-secondary); }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--grid); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+h3.section { font-size: 18px; margin: 36px 0 4px; }
+p.section-sub { color: var(--text-secondary); margin: 0 0 12px; max-width: 760px; }
+.qgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.qgrid .card { padding-bottom: 14px; }
+footer { margin-top: 40px; color: var(--text-muted); font-size: 13px; }
+@media (max-width: 820px) {
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  .tile.hero { grid-column: 1 / -1; }
+  .grid, .qgrid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>New York spill incidents</h1>
+    <p>Petroleum and hazardous material spills reported to the New York State Department of Environmental Conservation.
+      Incidents are counted by unique spill number; one incident can involve several materials.
+      Source: <a href="https://catalog.data.gov/dataset/spill-incidents">Data.gov, Spill Incidents</a>.</p>
+  </header>
+
+  <div class="filters" role="group" aria-label="Material family">
+    <span>Material family</span>
+  </div>
+
+  <section class="kpis" id="kpis" aria-label="Key figures"></section>
+
+  <section class="grid">
+    <div class="card wide">
+      <h2>Incidents per year</h2>
+      <p class="sub" id="trend-sub"></p>
+      <div class="plot" id="chart-trend"></div>
+      <details><summary>Show table</summary><div id="table-trend"></div></details>
+    </div>
+    <div class="card">
+      <h2>Top counties</h2>
+      <p class="sub">Incidents in the 15 New York counties with the most reports</p>
+      <div class="plot" id="chart-counties"></div>
+      <details><summary>Show table</summary><div id="table-counties"></div></details>
+    </div>
+    <div class="card">
+      <h2>Most common materials</h2>
+      <p class="sub">Incidents involving each material</p>
+      <div class="plot" id="chart-materials"></div>
+      <details><summary>Show table</summary><div id="table-materials"></div></details>
+    </div>
+    <div class="card">
+      <h2>Environmental receptor</h2>
+      <p class="sub" id="receptor-sub"></p>
+      <div class="plot" id="chart-receptors"></div>
+      <details><summary>Show table</summary><div id="table-receptors"></div></details>
+    </div>
+    <div class="card">
+      <h2>Contributing factor</h2>
+      <p class="sub">Incidents by recorded cause</p>
+      <div class="plot" id="chart-factors"></div>
+      <details><summary>Show table</summary><div id="table-factors"></div></details>
+    </div>
+    <div class="card wide">
+      <h2>Largest total volumes</h2>
+      <p class="sub" id="volume-sub"></p>
+      <div class="plot" id="chart-volume"></div>
+      <details><summary>Show table</summary><div id="table-volume"></div></details>
+    </div>
+  </section>
+
+  <h3 class="section">Data quality</h3>
+  <p class="section-sub">How the quantities and dates behind these charts were treated, across all records. Nothing was deleted; questionable values are flagged.</p>
+  <section class="qgrid">
+    <div class="card"><h2>Unit standardisation</h2><div id="q-conversion"></div></div>
+    <div class="card"><h2>Quantity status</h2><div id="q-status"></div></div>
+    <div class="card"><h2>Date checks</h2><div id="q-dates"></div></div>
+    <div class="card"><h2>Location type</h2><div id="q-location"></div></div>
+  </section>
+
+  <footer id="footer"></footer>
+</div>
+
+<script>
+const DATA = {"meta":{"built":"2026-11-29","firstYear":1986,"lastFullYear":2025,"latestSpill":"2026-08-03"},"families":{"All":{"kpis":{"incidents":541740,"records":571695,"closedShare":0.9792889578026359,"gallons":72882848.543,"sewageGallons":460568611.39699996,"receptorKnownShare":0.0735814228227563},"perYear":[[1986,6303],[1987,9938],[1988,10099],[1989,11186],[1990,12967],[1991,12347],[1992,13543],[1993,14327],[1994,16394],[1995,15716],[1996,16164],[1997,13511],[1998,16270],[1999,17241],[2000,16360],[2001,14371],[2002,14699],[2003,15134],[2004,15092],[2005,15747],[2006,16442],[2007,15450],[2008,15920],[2009,14569],[2010,13422],[2011,14386],[2012,16121],[2013,12097],[2014,12392],[2015,12271],[2016,11750],[2017,11525],[2018,12811],[2019,12067],[2020,10847],[2021,10786],[2022,10155],[2023,10108],[2024,10335],[2025,10055]],"counties":[["Westchester",55403],["Suffolk",49785],["Nassau",44194],["Queens",29596],["Erie",24451],["Kings",23453],["New York",22384],["Monroe",19819],["Orange",17454],["Albany",15016],["Bronx",14498],["Onondaga",13620],["Dutchess",12995],["Saratoga",11947],["Rockland",10526]],"materials":[["#2 fuel oil",142709],["gasoline",66330],["unknown petroleum",52215],["diesel",51205],["transformer oil",36392],["hydraulic oil",33574],["waste oil/used oil",22230],["unknown material",18992],["dielectric fluid",14311],["motor oil",11816],["raw sewage",9583],["kerosene",7855]],"receptors":[["River/Stream",21354],["Lake/Pond",5808],["Coastal/Marine",5749],["Drainage/Infrastructure",3443],["Land/Soil",944],["Groundwater",939],["Other/Unclear",930],["Wetland",424],["Unspecified Surface Water",178],["Air/Atmosphere",72],["Multiple/Various",21]],"receptorNotReported":501878,"factors":[["Equipment Failure",210296],["Unknown",96621],["Other",53812],["Human Error",36233],["Traffic Accident",30750],["Tank Test Failure",28292],["Deliberate",20635],["Tank Failure",20042],["Housekeeping",14114],["Tank Overfill",10368],["Storm",10166],["Abandoned Drums",8524]],"volume":[["#2 fuel oil",11275366],["diesel",7123278],["unknown petroleum",6472634],["gasoline",4981592],["paper mill waste",4004735],["#6 fuel oil",3164012],["water runoff",2092252],["dielectric fluid",2082541],["other  -  effluent",2000000],["jet fuel",1705883]]},"Petroleum":{"kpis":{"incidents":467610,"records":483342,"closedShare":0.9787878787878788,"gallons":44442427.412,"sewageGallons":0.0,"receptorKnownShare":0.059153995851243556},"perYear":[[1986,5564],[1987,9091],[1988,9478],[1989,10391],[1990,11921],[1991,11149],[1992,12422],[1993,13283],[1994,15485],[1995,14467],[1996,13506],[1997,11107],[1998,13903],[1999,14847],[2000,13774],[2001,11926],[2002,12455],[2003,13010],[2004,13114],[2005,13918],[2006,14554],[2007,13325],[2008,13312],[2009,12002],[2010,11460],[2011,12157],[2012,14215],[2013,10314],[2014,10610],[2015,10583],[2016,10021],[2017,9554],[2018,10673],[2019,9929],[2020,9010],[2021,8818],[2022,8452],[2023,8228],[2024,8532],[2025,8181]],"counties":[["Westchester",51142],["Suffolk",45354],["Nassau",41081],["Queens",26128],["Kings",20289],["New York",19266],["Erie",19208],["Monroe",15246],["Orange",15068],["Bronx",12890],["Albany",11935],["Onondaga",11699],["Dutchess",11536],["Ulster",9359],["Saratoga",9131]],"materials":[["#2 fuel oil",142709],["gasoline",66330],["unknown petroleum",52215],["diesel",51205],["transformer oil",36392],["hydraulic oil",33574],["waste oil/used oil",22230],["dielectric fluid",14311],["motor oil",11816],["kerosene",7855],["#6 fuel oil",7321],["non PCB oil",6825]],"receptors":[["River/Stream",13933],["Coastal/Marine",4164],["Lake/Pond",4035],["Drainage/Infrastructure",2678],["Groundwater",851],["Land/Soil",845],["Other/Unclear",645],["Wetland",306],["Unspecified Surface Water",148],["Air/Atmosphere",41],["Multiple/Various",15]],"receptorNotReported":439949,"factors":[["Equipment Failure",189893],["Unknown",76239],["Other",41825],["Human Error",30888],["Traffic Accident",28743],["Tank Test Failure",27960],["Tank Failure",19748],["Deliberate",13346],["Housekeeping",11801],["Tank Overfill",10150],["Storm",9504],["Abandoned Drums",5866]],"volume":[["#2 fuel oil",11275366],["diesel",7123278],["unknown petroleum",6472634],["gasoline",4981592],["#6 fuel oil",3164012],["dielectric fluid",2082541],["jet fuel",1705883],["kerosene",1556234],["asphalt",1193533],["crude oil",1082992]]},"Hazardous Material":{"kpis":{"incidents":16644,"records":17567,"closedShare":0.969238163902908,"gallons":2458988.048,"sewageGallons":0.0,"receptorKnownShare":0.07083633741888969},"perYear":[[1986,302],[1987,404],[1988,425],[1989,513],[1990,460],[1991,465],[1992,403],[1993,401],[1994,471],[1995,576],[1996,857],[1997,877],[1998,813],[1999,676],[2000,647],[2001,593],[2002,611],[2003,593],[2004,421],[2005,359],[2006,369],[2007,374],[2008,336],[2009,332],[2010,299],[2011,310],[2012,277],[2013,257],[2014,293],[2015,318],[2016,266],[2017,242],[2018,278],[2019,222],[2020,217],[2021,222],[2022,169],[2023,212],[2024,174],[2025,184]],"counties":[["Monroe",1585],["Suffolk",1123],["Westchester",958],["Erie",951],["Nassau",856],["Albany",767],["Queens",760],["New York",699],["Saratoga",656],["Kings",613],["Niagara",529],["Onondaga",503],["Orange",449],["Schenectady",335],["Dutchess",293]],"materials":[["unknown hazardous material",2860],["MTBE (methyl-tert-butyl ether)",2650],["mercury",1242],["ethylene glycol",1019],["asbestos",866],["sulfuric acid",593],["chlorine",572],["ammonia",521],["hydrogen chloride",469],["white caustic",281],["sodium hypochlorite",262],["chlorodifluoromethane",255]],"receptors":[["River/Stream",661],["Lake/Pond",158],["Coastal/Marine",93],["Drainage/Infrastructure",86],["Land/Soil",63],["Groundwater",43],["Other/Unclear",31],["Air/Atmosphere",19],["Wetland",12],["Unspecified Surface Water",9],["Multiple/Various",4]],"receptorNotReported":15465,"factors":[["Equipment Failure",4901],["Unknown",4235],["Other",2410],["Human Error",1700],["Deliberate",1140],["Abandoned Drums",594],["Housekeeping",513],["Traffic Accident",358],["Tank Test Failure",298],["Tank Failure",288],["Tank Overfill",116],["Vandalism",54]],"volume":[["sodium hypochlorite",845188],["white caustic",225353],["ethylene glycol",159625],["sulfuric acid",155277],["sodium hydroxide",127334],["unknown hazardous material",122779],["bromine",100303],["ferric chloride",67204],["coal tar pitch volatiles",55251],["hydrochloric acid",49536]]},"Other":{"kpis":{"incidents":68170,"records":70387,"closedShare":0.9826903329910518,"gallons":25981402.083,"sewageGallons":460568611.39699996,"receptorKnownShare":0.1773800792137304},"perYear":[[1986,718],[1987,769],[1988,685],[1989,846],[1990,1021],[1991,1078],[1992,1112],[1993,1026],[1994,897],[1995,1138],[1996,2254],[1997,2003],[1998,1983],[1999,2036],[2000,2233],[2001,2124],[2002,1962],[2003,1812],[2004,1822],[2005,1676],[2006,1782],[2007,1967],[2008,2451],[2009,2408],[2010,1806],[2011,2062],[2012,1836],[2013,1664],[2014,1628],[2015,1533],[2016,1602],[2017,1873],[2018,2032],[2019,2050],[2020,1734],[2021,1859],[2022,1636],[2023,1793],[2024,1762],[2025,1797]],"counties":[["Erie",4827],["Suffolk",4365],["Westchester",3839],["Monroe",3553],["Queens",3142],["Nassau",3025],["Kings",2934],["New York",2653],["Albany",2611],["Saratoga",2399],["Orange",2188],["Rockland",1880],["Onondaga",1819],["Niagara",1600],["Bronx",1561]],"materials":[["unknown material",18992],["raw sewage",9583],["antifreeze",5722],["wastewater",2566],["paint",1546],["other  -",1321],["freon",1281],["refrigerant",1212],["cooking grease",869],["manure",606],["solvents",576],["unknown non-petro/non-haz material",575]],"receptors":[["River/Stream",7357],["Lake/Pond",1790],["Coastal/Marine",1590],["Drainage/Infrastructure",763],["Other/Unclear",276],["Wetland",126],["Groundwater",78],["Land/Soil",61],["Unspecified Surface Water",28],["Air/Atmosphere",19],["Multiple/Various",4]],"receptorNotReported":56078,"factors":[["Unknown",18576],["Equipment Failure",17087],["Other",10907],["Deliberate",7607],["Human Error",4084],["Traffic Accident",3024],["Housekeeping",2768],["Abandoned Drums",2428],["Storm",663],["Tank Test Failure",364],["Tank Failure",258],["Vandalism",203]],"volume":[["paper mill waste",4004735],["water runoff",2092252],["other  -  effluent",2000000],["manure",1488291],["unknown material",1257693],["brine",1127894],["wash water",1028358],["storm water",1003502],["other  -  primary treated water",1000000],["other  -  water",784667]]}},"quality":{"conversion":[["Reported in gallons",432013],["Unit not reported",119798],["Converted from pounds (material density)",9585],["Not convertible (pounds, no liquid density)",7414],["Converted from pounds (petroleum default density)",2885]],"status":[["Not Quantified",303540],["Quantified",268136],["Needs Review",19]],"dates":[["Complete Date Record",566856],["Closed Before Received",2286],["Received Before Spill",1604],["Received Date Missing",442],["Closed Before Spill",356],["Spill Date Missing",151]],"location":[["New York County",571153],["Out of State",519],["Indian Reservation",23]]}};
+const FAMILIES = Object.keys(DATA.families);
+let current = "All";
+
+const fmt = new Intl.NumberFormat("en-US");
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const pct = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+function table(rows, headers, el) {
+  const head = `<tr><th>${esc(headers[0])}</th><th class="num">${esc(headers[1])}</th></tr>`;
+  const body = rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${fmt.format(v)}</td></tr>`).join("");
+  document.getElementById(el).innerHTML = `<table>${head}${body}</table>`;
+}
+
+function baseLayout(extra) {
+  return Object.assign({
+    paper_bgcolor: "rgba(0,0,0,0)",
+    plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: 'system-ui, -apple-system, "Segoe UI", sans-serif', size: 12, color: css("--text-secondary") },
+    hoverlabel: { bgcolor: css("--surface"), bordercolor: css("--axis"), font: { color: css("--text-primary"), size: 13 } },
+    showlegend: false,
+    barcornerradius: 4,
+  }, extra);
+}
+
+const CONFIG = { displayModeBar: false, responsive: true };
+
+function hbar(el, rows, unit) {
+  const labels = rows.map(r => r[0]).reverse();
+  const values = rows.map(r => r[1]).reverse();
+  const height = Math.max(160, rows.length * 30 + 40);
+  Plotly.react(el, [{
+    type: "bar", orientation: "h", x: values, y: labels,
+    marker: { color: css("--series-1") },
+    text: values.map(v => compact.format(v)), textposition: "outside", cliponaxis: false,
+    textfont: { color: css("--text-secondary") },
+    hovertemplate: `%{y}<br><b>%{x:,}</b> ${unit}<extra></extra>`,
+  }], baseLayout({
+    height, bargap: 0.35, margin: { l: 8, r: 48, t: 4, b: 28 },
+    xaxis: { gridcolor: css("--grid"), zeroline: true, zerolinecolor: css("--axis"), tickformat: "~s", fixedrange: true,
+             tickfont: { color: css("--text-muted") } },
+    yaxis: { automargin: true, fixedrange: true, ticklabelstandoff: 8, tickfont: { color: css("--text-secondary") } },
+  }), CONFIG);
+}
+
+function trend(rows) {
+  const x = rows.map(r => r[0]), y = rows.map(r => r[1]);
+  Plotly.react("chart-trend", [{
+    type: "scatter", mode: "lines", x, y,
+    line: { color: css("--series-1"), width: 2, shape: "linear" },
+    fill: "tozeroy", fillcolor: hexToRgba(css("--series-1"), 0.10),
+    hovertemplate: "%{x}<br><b>%{y:,}</b> incidents<extra></extra>",
+  }, {
+    type: "scatter", mode: "markers+text", x: [x[x.length - 1]], y: [y[y.length - 1]],
+    marker: { color: css("--series-1"), size: 9, line: { color: css("--surface"), width: 2 } },
+    text: [fmt.format(y[y.length - 1])], textposition: "top center", textfont: { color: css("--text-secondary") },
+    hoverinfo: "skip", cliponaxis: false,
+  }], baseLayout({
+    height: 280, margin: { l: 48, r: 24, t: 20, b: 32 }, hovermode: "x",
+    xaxis: { showgrid: false, linecolor: css("--axis"), tickfont: { color: css("--text-muted") }, fixedrange: true,
+             showspikes: true, spikemode: "across", spikethickness: 1, spikecolor: css("--axis"), spikedash: "solid" },
+    yaxis: { gridcolor: css("--grid"), zeroline: false, tickformat: "~s", rangemode: "tozero", fixedrange: true,
+             tickfont: { color: css("--text-muted") } },
+  }), CONFIG);
+}
+
+function hexToRgba(hex, a) {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function kpis(k) {
+  const tiles = [
+    ["Spill incidents", fmt.format(k.incidents), `${fmt.format(k.records)} material records`, true],
+    ["Closed cases", pct.format(k.closedShare), "of incidents have a close date"],
+    ["Water or land receptor named", pct.format(k.receptorKnownShare), "of incidents name what was affected"],
+    ["Quantified volume", compact.format(k.gallons) + " gal", "excluding sewage and wastewater"],
+  ];
+  document.getElementById("kpis").innerHTML = tiles.map(([label, value, note, hero]) =>
+    `<div class="tile${hero ? " hero" : ""}"><div class="label">${label}</div><div class="value">${value}</div><div class="note">${note}</div></div>`
+  ).join("");
+}
+
+function render() {
+  const d = DATA.families[current];
+  const m = DATA.meta;
+  kpis(d.kpis);
+  document.getElementById("trend-sub").textContent =
+    `${m.firstYear} to ${m.lastFullYear}. Earlier years have only a few hundred records each, and ${m.lastFullYear + 1} is still in progress.`;
+  document.getElementById("volume-sub").textContent =
+    "Gallons spilled by material, summed over quantified records. Pounds are converted using each material's density; " +
+    "records flagged for review or with no unit are left out, and a few very large events dominate these totals." +
+    (d.kpis.sewageGallons > 0 ? ` Sewage and wastewater (${compact.format(d.kpis.sewageGallons)} gal) are left out of this chart because they are far larger.` : "");
+  document.getElementById("receptor-sub").textContent =
+    `Incidents where the affected water body or land was named. ${fmt.format(d.receptorNotReported)} incidents name none and are not shown.`;
+
+  trend(d.perYear);
+  hbar("chart-counties", d.counties, "incidents");
+  hbar("chart-materials", d.materials, "incidents");
+  hbar("chart-receptors", d.receptors, "incidents");
+  hbar("chart-factors", d.factors, "incidents");
+  hbar("chart-volume", d.volume, "gallons");
+
+  table(d.perYear, ["Year", "Incidents"], "table-trend");
+  table(d.counties, ["County", "Incidents"], "table-counties");
+  table(d.materials, ["Material", "Incidents"], "table-materials");
+  table(d.receptors, ["Receptor", "Incidents"], "table-receptors");
+  table(d.factors, ["Contributing factor", "Incidents"], "table-factors");
+  table(d.volume, ["Material", "Gallons"], "table-volume");
+}
+
+function renderQuality() {
+  const q = DATA.quality;
+  table(q.conversion, ["Conversion method", "Records"], "q-conversion");
+  table(q.status, ["Quantity status", "Records"], "q-status");
+  table(q.dates, ["Date quality status", "Records"], "q-dates");
+  table(q.location, ["Location type", "Records"], "q-location");
+  document.getElementById("footer").innerHTML =
+    `Latest spill date in the data: ${DATA.meta.latestSpill}. Built ${DATA.meta.built}. ` +
+    `Code and method: <a href="https://github.com/fleming-c137/oil-spill-data-cleaning">github.com/fleming-c137/oil-spill-data-cleaning</a>.`;
+}
+
+const group = document.querySelector(".filters");
+FAMILIES.forEach(f => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = f;
+  b.setAttribute("aria-pressed", String(f === current));
+  b.addEventListener("click", () => {
+    current = f;
+    group.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.textContent === f)));
+    render();
+  });
+  group.appendChild(b);
+});
+
+renderQuality();
+render();
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+</script>
+</body>
+</html>
